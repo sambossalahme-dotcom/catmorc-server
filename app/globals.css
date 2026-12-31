@@ -1,0 +1,101 @@
+:root {
+  color-scheme: dark;
+  --bg: #111;
+  --card: #1b1b1b;
+  --text: #eee;
+  --muted: #aaa;
+  --line: #333;
+  --accent: #ddd;
+  --danger: #c66;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  line-height: 1.6;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+h1 { font-size: 1.6rem; margin: 0 0 8px; }
+h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+p { margin: 0 0 12px; color: var(--muted); }
+
+.report {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+
+.report img {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+  border-radius: 6px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+}
+
+label { display: block; margin-bottom: 6px; }
+
+input[type="password"], input[type="text"] {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0d0d0d;
+  color: var(--text);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.row input { flex: 1; }
+
+button {
+  border: 1px solid var(--line);
+  background: #2a2a2a;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+button.danger {
+  border-color: var(--danger);
+  color: #f3c0c0;
+}
+
+.msg { min-height: 1.4em; color: var(--accent); }
+.err { color: #f0a0a0; }
+
+ol { padding-inline-start: 20px; color: var(--muted); }
+code { color: #fff; }
+
+dialog {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  max-width: 420px;
+}
+
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }

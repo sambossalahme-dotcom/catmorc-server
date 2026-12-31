@@ -1,0 +1,26 @@
+# Render Blueprint — free web service for catmorc (self-host, no Grok Build).
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: catmorc-server
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install && npm run build
+    startCommand: npx next start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: STORAGE
+        value: github
+      - key: STORE_REPO
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BRIDGE_KEY_HASH
+        sync: false
+      - key: STORE_BRANCH
+        value: main

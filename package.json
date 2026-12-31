@@ -1,0 +1,31 @@
+{
+  "name": "catmorc-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "catmorc server — OpenAI brain + Colab/Android bridge (Render / self-host)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/migrate.mjs",
+    "start": "next start -H 0.0.0.0",
+    "test": "node scripts/test-api.mjs",
+    "test:bridge-github": "npx tsx scripts/test-bridge-github.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "jpeg-js": "^0.4.4",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "pngjs": "^7.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
+  }
+}
