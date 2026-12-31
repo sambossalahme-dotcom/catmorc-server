@@ -11,6 +11,8 @@ import {
   type BridgeStorage,
 } from "./bridge-storage-types";
 
+import { linkKey, LinkIndex, addedResult, duplicateResult, newLink, retriedResult, validateLinks, withLinkLock, type AddLinkResult, type AddLinksOutcome } from "./bridge-links";
+
 export type GitHubFetch = typeof fetch;
 
 type ReleaseAsset = {
@@ -195,8 +197,29 @@ export function createGithubStorage(options?: {
       body: JSON.stringify(body),
     });
     if (res.status < 200 || res.status >= 300) {
-      throw httpError(`github contents write failed: ${res.status} ${res.raw.slice(0, 200)}`, 502);
+      throw httpError(`github contents write failed: ${res.status} ${res.raw.slice(0, 200)}`, 502, res.status);
     }
+  }
+
+  async function mutateLinks<T>(
+    fn: (links: BridgeLink[]) => { result: T; changed: boolean },
+  ): Promise<T> {
+    return withLinkLock(`github:${owner}/${name}`, async () => {
+      for (let attempt = 1; ; attempt++) {
+        const { value, sha } = await readJsonFile<LinksFile>("store/links.json", { links: [] });
+        const links = value.links.slice();
+        const { result, changed } = fn(links);
+        if (!changed) return result;
+        try {
+          await writeJsonFile("store/links.json", { ...value, links }, sha);
+          return result;
+        } catch (error) {
+          const status = (error as { upstreamStatus?: number }).upstreamStatus;
+          if (attempt < 3 && (status === 409 || status === 422)) continue;
+          throw error;
+        }
+      }
+    });
   }
 
   return {
@@ -300,30 +323,45 @@ export function createGithubStorage(options?: {
     },
 
     async addLinks(urls) {
-      const { value, sha } = await readJsonFile<LinksFile>("store/links.json", { links: [] });
-      const links = value.links.slice();
-      const out: BridgeLink[] = [];
-      for (const raw of urls) {
-        const url = String(raw || "").trim();
-        if (!isHttpUrl(url)) throw httpError(`invalid url: ${url}`, 400);
-        const existing = links.find((l) => l.url === url);
-        if (existing) {
-          out.push(existing);
-          continue;
+      return (await this.addLinksDetailed(urls)).links;
+    },
+
+    async addLinksDetailed(urls): Promise<AddLinksOutcome> {
+      const clean = validateLinks(urls);
+      return mutateLinks((links) => {
+        const index = new LinkIndex(links);
+        const outcome: AddLinksOutcome = { links: [], results: [] };
+        let changed = false;
+        for (const url of clean) {
+          const existing = index.get(url);
+          if (existing) {
+            outcome.links.push(existing);
+            outcome.results.push(duplicateResult(url, existing));
+            continue;
+          }
+          const link = newLink(url);
+          links.push(link);
+          index.set(link);
+          outcome.links.push(link);
+          outcome.results.push(addedResult(url, link));
+          changed = true;
         }
-        const link: BridgeLink = {
-          id: newId("l_"),
-          url,
-          status: "pending",
-          note: "",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-        links.push(link);
-        out.push(link);
-      }
-      await writeJsonFile("store/links.json", { links }, sha);
-      return out;
+        return { result: outcome, changed };
+      });
+    },
+
+    async retryLink(id: string): Promise<AddLinkResult> {
+      return mutateLinks((links) => {
+        const link = links.find((l) => l.id === id);
+        if (!link) throw httpError("الفيديو غير موجود", 404);
+        if (link.status !== "failed") return { result: duplicateResult(link.url, link), changed: false };
+        const other = links.find((l) => l.id !== id && linkKey(l.url) === linkKey(link.url) && l.status !== "failed");
+        if (other) return { result: duplicateResult(link.url, other), changed: false };
+        link.status = "pending";
+        link.note = "";
+        link.updated_at = new Date().toISOString();
+        return { result: retriedResult(link), changed: true };
+      });
     },
 
     async listLinks(status) {
@@ -335,18 +373,18 @@ export function createGithubStorage(options?: {
 
     async updateLinkStatus(args) {
       if (!LINK_STATUSES.has(args.status)) throw httpError("status must be queued|training|done|failed", 400);
-      const { value, sha } = await readJsonFile<LinksFile>("store/links.json", { links: [] });
-      const out: BridgeLink[] = [];
-      for (const id of args.ids) {
-        const link = value.links.find((l) => l.id === id);
-        if (!link) continue;
-        link.status = args.status;
-        if (typeof args.note === "string") link.note = args.note;
-        link.updated_at = new Date().toISOString();
-        out.push(link);
-      }
-      await writeJsonFile("store/links.json", { links: value.links }, sha);
-      return out;
+      return mutateLinks((links) => {
+        const out: BridgeLink[] = [];
+        for (const id of args.ids) {
+          const link = links.find((l) => l.id === id);
+          if (!link) continue;
+          link.status = args.status;
+          if (typeof args.note === "string") link.note = args.note;
+          link.updated_at = new Date().toISOString();
+          out.push(link);
+        }
+        return { result: out, changed: true };
+      });
     },
 
     async bridgeHealth(): Promise<BridgeHealth> {

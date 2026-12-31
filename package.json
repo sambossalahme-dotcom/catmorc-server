@@ -8,7 +8,8 @@
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start -H 0.0.0.0",
     "test": "node scripts/test-api.mjs",
-    "test:bridge-github": "npx tsx scripts/test-bridge-github.mjs"
+    "test:bridge-github": "npx tsx scripts/test-bridge-github.mjs",
+    "test:train": "npx tsx scripts/test-train.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

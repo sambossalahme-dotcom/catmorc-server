@@ -12,6 +12,31 @@ import {
   type BridgeStorage,
 } from "./bridge-storage-types";
 
+import { linkKey, LinkIndex, addedResult, duplicateResult, newLink, retriedResult, validateLinks, withLinkLock, type AddLinkResult, type AddLinksOutcome } from "./bridge-links";
+
+type LinkRow = {
+  id: string;
+  url: string;
+  status: string;
+  note: string;
+  created_at: Date | string;
+  updated_at: Date | string;
+};
+
+async function postgresLinks(): Promise<BridgeLink[]> {
+  const rows = await sql<LinkRow>(
+    "select id, url, status, note, created_at, updated_at from bridge_links order by created_at asc",
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    url: row.url,
+    status: row.status,
+    note: row.note,
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+  }));
+}
+
 function asBuffer(value: unknown): Buffer {
   if (Buffer.isBuffer(value)) return value;
   if (value instanceof Uint8Array) return Buffer.from(value);
@@ -208,54 +233,56 @@ export function createPostgresStorage(): BridgeStorage {
     },
 
     async addLinks(urls) {
-      const out: BridgeLink[] = [];
-      for (const raw of urls) {
-        const url = String(raw || "").trim();
-        if (!isHttpUrl(url)) throw httpError(`invalid url: ${url}`, 400);
-        const existing = await sql<{
-          id: string;
-          url: string;
-          status: string;
-          note: string;
-          created_at: Date | string;
-          updated_at: Date | string;
-        }>(`select id, url, status, note, created_at, updated_at from bridge_links where url = $1`, [url]);
-        if (existing[0]) {
-          out.push({
-            id: existing[0].id,
-            url: existing[0].url,
-            status: existing[0].status,
-            note: existing[0].note,
-            created_at: iso(existing[0].created_at),
-            updated_at: iso(existing[0].updated_at),
-          });
-          continue;
+      return (await this.addLinksDetailed(urls)).links;
+    },
+
+    async addLinksDetailed(urls): Promise<AddLinksOutcome> {
+      const clean = validateLinks(urls);
+      return withLinkLock("postgres", async () => {
+        const index = new LinkIndex(await postgresLinks());
+        const outcome: AddLinksOutcome = { links: [], results: [] };
+        for (const url of clean) {
+          const existing = index.get(url);
+          if (existing) {
+            outcome.links.push(existing);
+            outcome.results.push(duplicateResult(url, existing));
+            continue;
+          }
+          const link = newLink(url);
+          await sql(
+            `insert into bridge_links (id, url, status, note, created_at, updated_at) values ($1, $2, 'pending', '', $3, $4)`,
+            [link.id, link.url, link.created_at, link.updated_at],
+          );
+          index.set(link);
+          outcome.links.push(link);
+          outcome.results.push(addedResult(url, link));
         }
-        const id = newId("l_");
-        await sql(
-          `insert into bridge_links (id, url, status, note, created_at, updated_at) values ($1, $2, 'pending', '', now(), now())`,
-          [id, url],
+        return outcome;
+      });
+    },
+
+    async retryLink(id: string): Promise<AddLinkResult> {
+      return withLinkLock("postgres", async () => {
+        const links = await postgresLinks();
+        const link = links.find((l) => l.id === id);
+        if (!link) throw httpError("الفيديو غير موجود", 404);
+        if (link.status !== "failed") return duplicateResult(link.url, link);
+        const other = links.find((l) => l.id !== id && linkKey(l.url) === linkKey(link.url) && l.status !== "failed");
+        if (other) return duplicateResult(link.url, other);
+        const rows = await sql<LinkRow>(
+          `update bridge_links set status = 'pending', note = '', updated_at = now()
+           where id = $1 and status = 'failed'
+           returning id, url, status, note, created_at, updated_at`,
+          [id],
         );
-        const row = (
-          await sql<{
-            id: string;
-            url: string;
-            status: string;
-            note: string;
-            created_at: Date | string;
-            updated_at: Date | string;
-          }>(`select id, url, status, note, created_at, updated_at from bridge_links where id = $1`, [id])
-        )[0];
-        out.push({
-          id: row.id,
-          url: row.url,
-          status: row.status,
-          note: row.note,
-          created_at: iso(row.created_at),
-          updated_at: iso(row.updated_at),
-        });
-      }
-      return out;
+        if (!rows[0]) {
+          const latest = (await postgresLinks()).find((l) => l.id === id);
+          if (!latest) throw httpError("الفيديو غير موجود", 404);
+          return duplicateResult(latest.url, latest);
+        }
+        const row = rows[0];
+        return retriedResult({ ...row, created_at: iso(row.created_at), updated_at: iso(row.updated_at) });
+      });
     },
 
     async listLinks(status) {

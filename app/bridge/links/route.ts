@@ -1,6 +1,6 @@
 import { bridgePreflight, requireBridge, withBridgeCors } from "@/lib/bridge-auth";
 import { errorMessage, statusOf } from "@/lib/bridge-http";
-import { addLinks, listLinks } from "@/lib/bridge-store";
+import { addLinksDetailed, listLinks } from "@/lib/bridge-store";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +32,8 @@ export async function POST(request: Request) {
       throw Object.assign(new Error("urls array required"), { status: 400 });
     }
     const urls = body.urls.map((item) => String(item));
-    const links = await addLinks(urls);
-    return withBridgeCors(Response.json({ links }, { status: 201, headers: { "cache-control": "no-store" } }));
+    const { links, results } = await addLinksDetailed(urls);
+    return withBridgeCors(Response.json({ links, results }, { status: 201, headers: { "cache-control": "no-store" } }));
   } catch (error) {
     return withBridgeCors(
       Response.json({ error: errorMessage(error) }, { status: statusOf(error), headers: { "cache-control": "no-store" } }),

@@ -92,6 +92,14 @@ export async function addLinks(urls: string[]): Promise<BridgeLink[]> {
   return getBridgeStorage().addLinks(urls);
 }
 
+export async function addLinksDetailed(urls: string[]) {
+  return getBridgeStorage().addLinksDetailed(urls);
+}
+
+export async function retryLink(id: string) {
+  return getBridgeStorage().retryLink(id);
+}
+
 export async function listLinks(status: "pending" | "all"): Promise<BridgeLink[]> {
   return getBridgeStorage().listLinks(status);
 }

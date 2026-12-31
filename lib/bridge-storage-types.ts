@@ -20,6 +20,7 @@ export type BridgeDataItem = {
 };
 
 export type BridgeLink = {
+  title?: string;
   id: string;
   url: string;
   status: string;
@@ -51,11 +52,15 @@ export type BridgeStorage = {
   getDataZip(id: string): Promise<Buffer | null>;
   markDataConsumed(id: string): Promise<boolean>;
   addLinks(urls: string[]): Promise<BridgeLink[]>;
+  addLinksDetailed(urls: string[]): Promise<import("./bridge-links").AddLinksOutcome>;
+  retryLink(id: string): Promise<import("./bridge-links").AddLinkResult>;
   listLinks(status: "pending" | "all"): Promise<BridgeLink[]>;
   updateLinkStatus(args: { ids: string[]; status: string; note?: string }): Promise<BridgeLink[]>;
   bridgeHealth(): Promise<BridgeHealth>;
 };
 
-export function httpError(message: string, status: number): Error {
-  return Object.assign(new Error(message), { status });
+export type HttpError = Error & { status: number; upstreamStatus?: number };
+
+export function httpError(message: string, status: number, upstreamStatus?: number): HttpError {
+  return Object.assign(new Error(message), { status, upstreamStatus });
 }
